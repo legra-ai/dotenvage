@@ -7,15 +7,17 @@ a separate publisher.
 ## Version and source identity
 
 The shared `prepare-cargo-release` action considers every commit since the last
-release: fixes and dependency changes produce a patch, features a minor, and
-declared breaking changes a major. Documentation, style and CI-only commits do
+release. Under `release-bump: patch` every releasable change, features and
+declared breaking changes included, produces a patch. Documentation, style and CI-only commits do
 not independently release. An explicitly higher manifest version is respected
 only while it covers every commit since the last published tag.
 
-Patch releases are fully automatic. Minor and major releases wait in the
-`release-approval` environment for jgeluk's review with the exact comment
-`Approve <level> release <version> from <sha>` shown in the plan job summary;
-preparation verifies it before writing the version commit.
+This repository is in alpha. Every release is a patch release, features and
+breaking changes included: release planning and preparation both use
+`release-bump: patch`, which caps each releasable change at a patch, so
+releases publish automatically without a release-approval review. Keep
+breaking-change markers accurate. A minor or major release happens only when
+the owner explicitly calls for one; never request one.
 
 When needed, `cargo version-info` updates Rust manifests and lockfiles and runs
 the configured companion-version hook for npm, Python and the root package.

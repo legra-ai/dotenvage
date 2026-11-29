@@ -48,15 +48,12 @@ cargo version-info changed
 
 ## Step 3: Bump Version
 
-Choose the appropriate bump type:
-
-- **patch**: Bug fixes, minor improvements (0.0.8 -> 0.0.9)
-- **minor**: New features, backward compatible (0.0.9 -> 0.1.0)
-- **major**: Breaking changes (0.1.0 -> 1.0.0)
+This repository is in alpha: every release is a patch, features and breaking
+changes included. CI plans releases with `release-bump: patch`. Use `--minor`
+or `--major` only when the owner explicitly calls for one; never request one.
 
 ```bash
 cargo version-info bump --patch
-# or --minor / --major
 ```
 
 This will also sync npm/package.json via the pre-bump hook.
