@@ -1,3 +1,11 @@
+---
+title: Next.js
+permalink: /npm/nextjs/
+nav_order: 1
+parent: "@dotenvage/node"
+grapharch:
+  subject: urn:dotenvage:docs:nextjs
+---
 # Next.js Integration with dotenvage
 
 This directory contains utilities for integrating dotenvage with
