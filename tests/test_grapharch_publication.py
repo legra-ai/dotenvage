@@ -14,7 +14,6 @@ GUIDES = {
     "library-usage/",
     "file-layering/",
     "key-management/",
-    "CONTRIBUTING/",
     "npm/",
     "npm/nextjs/",
     "python/",
@@ -54,6 +53,18 @@ class GraphArchPublicationTests(unittest.TestCase):
         for route in GUIDES:
             with self.subTest(route=route):
                 self.assertIn(f'href="{route}"', article)
+
+    def test_repository_navigation_has_four_canonical_pages(self) -> None:
+        home = (SITE / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="repository/releases/"', home)
+        self.assertNotIn('class="project-facts"', home)
+        for topic in ("releases", "packages", "licensing", "contributing"):
+            with self.subTest(topic=topic):
+                self.assertTrue((SITE / "repository" / topic / "index.html").is_file())
+        contributing = (
+            SITE / "repository" / "contributing" / "index.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn('id="development-setup"', contributing)
 
     def test_graph_retains_document_identities_and_checkout_provenance(self) -> None:
         graph = (ROOT / "documentation.nq").read_text(encoding="utf-8")
