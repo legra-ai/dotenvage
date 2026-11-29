@@ -35,3 +35,5 @@ python/dist/
 python/*.egg-info/
 *.pyc
 *.pyo
+# Generated GraphArch documentation
+/output/grapharch/

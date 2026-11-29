@@ -222,7 +222,7 @@ npx dotenvage dump --export
 ```
 
 See the
-[main dotenvage README](https://github.com/legra-ai/dotenvage#usage)
+[CLI usage guide](https://github.com/legra-ai/dotenvage/blob/main/docs/usage.md)
 for full CLI documentation.
 
 ## Next.js Integration
