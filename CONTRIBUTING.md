@@ -89,6 +89,8 @@ python3 -m unittest discover -s tests -p test_grapharch_publication.py
 Open `output/grapharch/site/index.html` for the website. The retained
 documentation graph is `output/grapharch/documentation.nq`. The
 GraphArch workflow attaches both outputs to its successful runs.
+Pushes to `main` publish the verified site to
+[GitHub Pages](https://legra-ai.github.io/dotenvage/).
 
 When moving a guide, keep its `grapharch.subject` and `permalink`
 to preserve its graph identity and site address. Link between

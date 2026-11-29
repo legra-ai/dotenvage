@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: grapharch-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   documentation:
     runs-on: ubuntu-latest
@@ -31,3 +35,23 @@ jobs:
           path: output/grapharch/
           include-hidden-files: true
           if-no-files-found: error
+      - name: Upload verified GitHub Pages site
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: output/grapharch/site/
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: documentation
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy documentation
+        id: pages
+        uses: actions/deploy-pages@v5

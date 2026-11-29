@@ -5,7 +5,8 @@ from pathlib import Path
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1] / "output" / "grapharch"
+REPOSITORY = Path(__file__).resolve().parents[1]
+ROOT = REPOSITORY / "output" / "grapharch"
 SITE = ROOT / "site"
 GUIDES = {
     "installation/",
@@ -21,6 +22,24 @@ GUIDES = {
 
 
 class GraphArchPublicationTests(unittest.TestCase):
+    def test_pages_deploys_only_the_verified_main_site(self) -> None:
+        workflow = (
+            REPOSITORY / ".github" / "workflows" / "grapharch.yml"
+        ).read_text(encoding="utf-8")
+        main_push = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+        build, deployment = workflow.split("  deploy:\n", 1)
+        self.assertLess(
+            build.index("Verify documentation"), build.index("upload-pages-artifact")
+        )
+        self.assertIn(f"if: {main_push}", build)
+        self.assertIn("path: output/grapharch/site/", build)
+        self.assertIn(f"if: {main_push}", deployment)
+        self.assertIn("needs: documentation", deployment)
+        self.assertIn("name: github-pages", deployment)
+        self.assertIn("pages: write", deployment)
+        self.assertIn("id-token: write", deployment)
+        self.assertIn("uses: actions/deploy-pages@", deployment)
+
     def test_user_guides_have_searchable_routes(self) -> None:
         index = json.loads((SITE / "search-index.json").read_text(encoding="utf-8"))
         routes = {entry["route"] for entry in index}
