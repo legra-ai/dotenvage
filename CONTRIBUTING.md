@@ -78,7 +78,7 @@ Building dotenvage as a dependency does not alter the consumer's hooks.
 
 ## Documentation
 
-The website uses GraphArch 0.2.38 to collect the README and guides.
+The website uses GraphArch 0.2.41 to collect the README and guides.
 From the repository root, run:
 
 ```sh
