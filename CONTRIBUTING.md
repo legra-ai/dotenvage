@@ -1,3 +1,10 @@
+---
+title: Contributing to dotenvage
+permalink: /CONTRIBUTING/
+nav_order: 9
+grapharch:
+  subject: urn:dotenvage:docs:contributing
+---
 # Contributing to dotenvage
 
 Thank you for your interest in contributing to dotenvage! This
@@ -66,7 +73,28 @@ cargo build
 ```
 
 This will trigger the build script and install the hooks
-automatically.
+automatically. The build script scopes hook installation to this checkout.
+Building dotenvage as a dependency does not alter the consumer's hooks.
+
+## Documentation
+
+The website uses GraphArch 0.2.38 to collect the README and guides.
+From the repository root, run:
+
+```sh
+grapharch build --offline --strict .
+python3 -m unittest discover -s tests -p test_grapharch_publication.py
+```
+
+Open `output/grapharch/site/index.html` for the website. The retained
+documentation graph is `output/grapharch/documentation.nq`. The
+GraphArch workflow attaches both outputs to its successful runs.
+Pushes to `main` publish the verified site to
+[GitHub Pages](https://legra-ai.github.io/dotenvage/).
+
+When moving a guide, keep its `grapharch.subject` and `permalink`
+to preserve its graph identity and site address. Link between
+guides using relative Markdown paths.
 
 ## Git Hooks
 

@@ -1,0 +1,87 @@
+---
+title: Library Usage
+permalink: /library-usage/
+nav_order: 4
+grapharch:
+  subject: urn:dotenvage:docs:library-usage
+---
+# Library Usage
+
+## Rust
+
+```rust,no_run
+use dotenvage::{SecretManager, EnvLoader};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load env files with auto-decryption
+    EnvLoader::new()?.load()?;
+
+    // Write/update a variable via the library API (auto-encrypts sensitive keys)
+    let loader = EnvLoader::new()?;
+    loader.set_var_in_file("LEGRA_PASSPHRASE", "super-secret", ".env.local")?;
+
+    // Get all variable names (functional style)
+    let vars = EnvLoader::new()?.get_all_variable_names()?.join(", ");
+
+    // Encrypt and decrypt values
+    let manager = SecretManager::generate()?;
+    let enc = manager.encrypt_value("secret")?;
+    let dec = manager.decrypt_value(&enc)?;
+
+    // Generate key and save to OS keychain (programmatic API)
+    use dotenvage::{KeyGenOptions, KeyStoreTarget};
+    let result = SecretManager::generate_and_save(KeyGenOptions {
+        target: KeyStoreTarget::OsKeychain,
+        key_name: Some("myproject/myapp".into()),
+        file_path: None,
+        force: false,
+    })?;
+    println!("Public key: {}", result.public_key);
+
+    // Check if key exists in system store
+    if SecretManager::key_exists_in_system_store() {
+        let mgr = SecretManager::load_from_system_store()?;
+        // daemon can now decrypt secrets
+    }
+
+    Ok(())
+}
+```
+
+## Node.js
+
+```javascript
+const { SecretManager, EnvLoader } = require("@dotenvage/node");
+
+// Load env files with auto-decryption
+const loader = new EnvLoader();
+loader.load();
+
+// Get all variables
+const vars = loader.getAllVariables();
+console.log(vars);
+
+// Encrypt and decrypt values
+const manager = SecretManager.generate();
+const encrypted = manager.encryptValue("secret");
+const decrypted = manager.decryptValue(encrypted);
+```
+
+## Python
+
+```python
+from dotenvage import SecretManager, EnvLoader
+
+# Load env files with auto-decryption
+loader = EnvLoader()
+loader.load()
+
+# Get all variables
+vars = loader.get_all_variables()
+print(vars)
+
+# Encrypt and decrypt values
+manager = SecretManager.generate()
+encrypted = manager.encrypt_value("secret")
+decrypted = manager.decrypt_value(encrypted)
+```
