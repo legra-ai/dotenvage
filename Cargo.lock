@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "dotenvage"
-version = "0.8.38"
+version = "0.8.39"
 dependencies = [
  "age",
  "anyhow",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "dotenvage-napi"
-version = "0.8.38"
+version = "0.8.39"
 dependencies = [
  "age",
  "dotenvage",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "dotenvage-pyo3"
-version = "0.8.38"
+version = "0.8.39"
 dependencies = [
  "age",
  "dotenvage",
@@ -1694,9 +1694,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rhusky"
-version = "2.0.12"
+version = "2.0.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e59fa3a531c2d63f44b27b9e58f2f68fb3f12cc97ab7638324d6e7f9a10e91c7"
+checksum = "fde3d1b47010e0fe5743f2f6b79094352327eef03c3ff32c550e6a41a58cff91"
 dependencies = [
  "async-fs-io",
  "tokio",
