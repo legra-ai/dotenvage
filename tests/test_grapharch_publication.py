@@ -20,12 +20,35 @@ GUIDES = {
 }
 
 
+class GraphArchWorkflowTests(unittest.TestCase):
+    def test_generator_is_upgraded_from_the_latest_published_wheel(self) -> None:
+        workflow = (REPOSITORY / ".github/workflows/grapharch.yml").read_text()
+        self.assertIn("python -m pip install --upgrade --only-binary=:all: grapharch", workflow)
+        self.assertIn("grapharch --version", workflow)
+        self.assertNotIn("uses: EKGF/grapharch@", workflow)
+
+    def test_docs_refresh_without_a_product_commit_or_release(self) -> None:
+        workflow = (REPOSITORY / ".github/workflows/grapharch.yml").read_text()
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("schedule:", workflow)
+        self.assertIn("cron:", workflow)
+        self.assertNotIn("needs: version-check", workflow)
+        self.assertNotIn("cargo publish", workflow)
+        self.assertNotIn("npm publish", workflow)
+        self.assertNotIn("maturin publish", workflow)
+
+    def test_only_main_non_pr_runs_deploy(self) -> None:
+        workflow = (REPOSITORY / ".github/workflows/grapharch.yml").read_text()
+        gate = "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+        self.assertEqual(workflow.count(f"if: {gate}"), 2)
+
+
 class GraphArchPublicationTests(unittest.TestCase):
     def test_pages_deploys_only_the_verified_main_site(self) -> None:
         workflow = (
             REPOSITORY / ".github" / "workflows" / "grapharch.yml"
         ).read_text(encoding="utf-8")
-        main_push = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+        main_push = "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
         build, deployment = workflow.split("  deploy:\n", 1)
         self.assertLess(
             build.index("Verify documentation"), build.index("upload-pages-artifact")
