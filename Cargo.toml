@@ -27,7 +27,7 @@ publish = true
 
 include = [
     "src/**",
-    "tests/*.rs",
+    "tests/**/*.rs",
     "examples/*.rs",
     "Cargo.toml",
     "Cargo.lock",
