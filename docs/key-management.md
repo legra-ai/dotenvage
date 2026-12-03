@@ -7,6 +7,56 @@ grapharch:
 ---
 # Key Management
 
+## Key type
+
+Keys are age hybrid post-quantum identities: ML-KEM-768 combined
+with X25519 through HPKE, age's native `pq` recipient type.
+Identities look like `AGE-SECRET-KEY-PQ-1...` and recipients like
+`age1pq1...`. `dotenvage keygen` always creates this kind of key.
+
+Legacy X25519 identities (`AGE-SECRET-KEY-1...`) still load, but
+only to decrypt. Encrypting with a legacy key fails with an error
+asking you to run `dotenvage rekey`.
+
+## Migrating with `rekey`
+
+`dotenvage rekey` replaces the current key (legacy or
+post-quantum) with a new post-quantum key:
+
+```bash
+# Every .env and .env.* file in the current directory
+dotenvage rekey
+
+# Only the named files
+dotenvage rekey .env .env.production
+
+# Current key only lives in an env var: also write the new key
+dotenvage rekey --new-key-file ~/.local/state/myapp/new.key
+```
+
+The command:
+
+1. Loads the current key through the discovery chain below and
+   generates a new post-quantum key.
+2. Decrypts and re-encrypts every encrypted value in memory, and
+   checks each new value opens with the new key and not the old
+   one. If any value fails to decrypt, it names the file and
+   variable and writes nothing.
+3. Backs up the current key to `<key store path>.legacy` (or
+   `.legacy.N` if that exists), never overwriting a backup.
+4. Replaces the key in the store it was loaded from and in every
+   other key store (OS keychain, system store, key file) that held
+   the same key.
+5. Rewrites the changed files in place, keeping comments, order
+   and every unencrypted value.
+
+It prints the backup path, the stores it updated, the new
+recipient and every re-encrypted variable. Delete the `.legacy`
+backup once you have verified the migration and updated any copies
+of the key held elsewhere (CI secrets, deployment env vars).
+
+## Key discovery
+
 Keys are discovered in this priority order:
 
 1. **`DOTENVAGE_AGE_KEY`** env var (full identity string)

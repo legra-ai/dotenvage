@@ -5,14 +5,22 @@
 #![doc = include_str!("../README.md")]
 
 pub mod error;
+pub mod key;
+pub mod key_source;
 pub mod loader;
 pub mod manager;
 pub mod patterns;
+pub mod rekey;
 
 pub use crate::error::{
     SecretsError,
     SecretsResult,
 };
+pub use crate::key::{
+    AgeKey,
+    AgeKeyKind,
+};
+pub use crate::key_source::KeySource;
 pub use crate::loader::{
     Arch,
     AutoDetectPatterns,
@@ -28,4 +36,11 @@ pub use crate::manager::{
     KeyLocation,
     KeyStoreTarget,
     SecretManager,
+};
+pub use crate::rekey::{
+    RekeyOptions,
+    RekeyPlan,
+    RekeyReport,
+    RekeyedFile,
+    RekeyedVariable,
 };

@@ -169,7 +169,7 @@ const manager = dotenvage.JsSecretManagerNew();
 
 #### `publicKeyString(): string`
 
-Gets the public key as a string (starts with `age1`).
+Gets the public key as a string (starts with `age1pq1`).
 
 ```typescript
 const publicKey = manager.publicKeyString();
@@ -283,9 +283,9 @@ loaded files (e.g., `NODE_ENV=production` in `.env` causes
 Set one of these environment variables:
 
 ```bash
-export DOTENVAGE_AGE_KEY="AGE-SECRET-KEY-1..."
-export AGE_KEY="AGE-SECRET-KEY-1..."
-export EKG_AGE_KEY="AGE-SECRET-KEY-1..."
+export DOTENVAGE_AGE_KEY="AGE-SECRET-KEY-PQ-1..."
+export AGE_KEY="AGE-SECRET-KEY-PQ-1..."
+export EKG_AGE_KEY="AGE-SECRET-KEY-PQ-1..."
 ```
 
 ### Generating a Key

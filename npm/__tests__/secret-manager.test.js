@@ -11,10 +11,10 @@ describe("JsSecretManager", () => {
     assert(typeof manager.publicKeyString === "function");
   });
 
-  it("should have a public key string starting with age1", () => {
+  it("should have a public key string starting with age1pq1", () => {
     const manager = dotenvage.JsSecretManager.generate();
     const publicKey = manager.publicKeyString();
-    assert(publicKey.startsWith("age1"));
+    assert(publicKey.startsWith("age1pq1"));
   });
 
   it("should encrypt and decrypt a value", () => {

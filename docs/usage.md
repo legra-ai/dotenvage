@@ -20,6 +20,9 @@ dotenvage keygen --store both
 # Generate a key in system-level store (for daemons)
 sudo dotenvage keygen --store system
 
+# Migrate to a new post-quantum key (re-encrypts every .env* file)
+dotenvage rekey
+
 # Encrypt sensitive values in .env.local
 dotenvage encrypt .env.local
 

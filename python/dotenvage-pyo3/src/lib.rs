@@ -37,20 +37,17 @@ impl PySecretManager {
     }
 
     /// Creates a SecretManager from an existing identity string
+    /// (`AGE-SECRET-KEY-PQ-1...`, or a decrypt-only legacy
+    /// `AGE-SECRET-KEY-1...`)
     #[staticmethod]
     fn from_identity_string(identity: &str) -> PyResult<Self> {
-        use age::x25519;
-
-        let parsed_identity = identity.parse::<x25519::Identity>().map_err(|e| {
+        let inner = SecretManager::from_identity_string(identity).map_err(|e| {
             PyErr::new::<pyo3::exceptions::PyValueError, _>(format!("Invalid identity: {}", e))
         })?;
-
-        Ok(Self {
-            inner: SecretManager::from_identity(parsed_identity),
-        })
+        Ok(Self { inner })
     }
 
-    /// Gets the public key as a string in age format (starts with `age1`)
+    /// Gets the public recipient as a string in age format (`age1pq1...`)
     fn public_key_string(&self) -> String {
         self.inner.public_key_string()
     }

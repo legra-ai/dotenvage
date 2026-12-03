@@ -27,7 +27,7 @@ publish = true
 
 include = [
     "src/**",
-    "tests/*.rs",
+    "tests/**/*.rs",
     "examples/*.rs",
     "Cargo.toml",
     "Cargo.lock",
@@ -54,7 +54,7 @@ os-keychain = [
 ]
 
 [dependencies]
-age = { version = "0.12.1", features = ["armor"] }
+age = { version = "0.13", default-features = false, features = ["armor", "legacy-decrypt"] }
 base64 = "0.23"
 thiserror = "2.0"
 anyhow = "1.0"

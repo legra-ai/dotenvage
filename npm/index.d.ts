@@ -42,7 +42,7 @@ export declare class JsSecretManager {
   static new(): JsSecretManager
   /** Generates a new random identity */
   static generate(): JsSecretManager
-  /** Gets the public key as a string in age format (starts with `age1`) */
+  /** Gets the public key as a string in age format (starts with `age1pq1`) */
   publicKeyString(): string
   /** Encrypts a plaintext value and wraps it in the format `ENC[AGE:b64:...]` */
   encryptValue(plaintext: string): string
@@ -50,7 +50,7 @@ export declare class JsSecretManager {
   decryptValue(value: string): string
   /** Checks if a value is in a recognized encrypted format */
   isEncrypted(value: string): boolean
-  /** Returns the raw identity string (`AGE-SECRET-KEY-1...`) */
+  /** Returns the raw identity string (`AGE-SECRET-KEY-PQ-1...`) */
   identityString(): string
   /** Creates a SecretManager from an existing identity string */
   static fromIdentityString(identity: string): JsSecretManager

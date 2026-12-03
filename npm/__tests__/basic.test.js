@@ -13,8 +13,8 @@ test("SecretManager.generate() creates a new manager", () => {
   assert(manager, "Manager should be created");
   const publicKey = manager.publicKeyString();
   assert(
-    publicKey.startsWith("age1"),
-    "Public key should start with 'age1'"
+    publicKey.startsWith("age1pq1"),
+    "Public key should start with 'age1pq1'"
   );
 });
 

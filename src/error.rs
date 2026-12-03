@@ -61,4 +61,30 @@ pub enum SecretsError {
     /// Required elevated privileges (sudo/admin).
     #[error("insufficient privileges: {0}")]
     InsufficientPrivileges(String),
+
+    /// The loaded key is a legacy X25519 identity, which can only
+    /// decrypt. New values are always encrypted to a hybrid post-quantum
+    /// recipient.
+    #[error(
+        "encryption refused: the loaded key is a legacy X25519 key (decrypt-only); \
+         run `dotenvage rekey` to migrate to a post-quantum key"
+    )]
+    LegacyKeyCannotEncrypt,
+
+    /// `rekey` found an encrypted value that the current key cannot
+    /// decrypt. Nothing was written.
+    #[error("rekey refused: cannot decrypt {variable} in {path}: {reason} (nothing was written)")]
+    RekeyUndecryptableValue {
+        /// The file containing the value.
+        path: String,
+        /// The variable holding the value.
+        variable: String,
+        /// The reason decryption failed.
+        reason: String,
+    },
+
+    /// `rekey` cannot persist the new key where the current key came
+    /// from. Nothing was written.
+    #[error("rekey refused: {0} (nothing was written)")]
+    RekeyKeyStoreUnsupported(String),
 }

@@ -43,7 +43,7 @@ fn keygen_store_file_writes_to_output() {
 
     let content = fs::read_to_string(&output).unwrap();
     assert!(
-        content.contains("AGE-SECRET-KEY-"),
+        content.contains("AGE-SECRET-KEY-PQ-1"),
         "generated key file should contain an AGE identity"
     );
 }
@@ -79,7 +79,7 @@ fn keygen_store_file_force_required_for_existing_output() {
 
     let content = fs::read_to_string(&output).unwrap();
     assert!(
-        content.contains("AGE-SECRET-KEY-"),
+        content.contains("AGE-SECRET-KEY-PQ-1"),
         "forced overwrite should write a valid AGE identity"
     );
 }

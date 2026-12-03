@@ -318,6 +318,38 @@ impl EnvLoader {
         }
     }
 
+    /// Lists every `.env` and `.env.*` file directly inside `dir`
+    /// (regardless of the active environment dimensions), sorted by name.
+    ///
+    /// Used by `dotenvage rekey` to find all files that may hold
+    /// encrypted values.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `dir` cannot be read.
+    pub fn discover_env_files(dir: &Path) -> SecretsResult<Vec<PathBuf>> {
+        let entries = std::fs::read_dir(dir).map_err(|e| SecretsError::EnvFileReadFailed {
+            path: dir.display().to_string(),
+            reason: e.to_string(),
+        })?;
+        // bounded: one entry per .env* file in a single directory
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|e| SecretsError::EnvFileReadFailed {
+                path: dir.display().to_string(),
+                reason: e.to_string(),
+            })?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let is_env_name = name == ".env" || name.starts_with(".env.");
+            if is_env_name && entry.path().is_file() {
+                files.push(entry.path());
+            }
+        }
+        files.sort();
+        Ok(files)
+    }
+
     /// Creates a new `EnvLoader` with a default `SecretManager`.
     ///
     /// This will load the encryption key from standard locations:
