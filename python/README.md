@@ -6,7 +6,8 @@
 
 Python bindings for
 [dotenvage](https://github.com/legra-ai/dotenvage) — encrypt
-secrets in `.env` files using age encryption (X25519).
+secrets in `.env` files using age encryption (hybrid post-quantum
+ML-KEM-768 + X25519).
 
 ## Installation
 
@@ -109,14 +110,14 @@ class SecretManager:
 
     @staticmethod
     def from_identity_string(identity: str) -> SecretManager:
-        """Create from an age identity string (AGE-SECRET-KEY-...)."""
+        """Create from an age identity string (AGE-SECRET-KEY-PQ-...)."""
 
     @staticmethod
     def is_encrypted(value: str) -> bool:
         """Check if a value is in encrypted format."""
 
     def public_key_string(self) -> str:
-        """Get public key as age1... string."""
+        """Get public key as age1pq1... string."""
 
     def encrypt_value(self, plaintext: str) -> str:
         """Encrypt to ENC[AGE:b64:...] format."""

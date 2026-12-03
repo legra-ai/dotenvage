@@ -24,6 +24,7 @@ use clap::{
 };
 use dotenvage::{
     AutoDetectPatterns,
+    RekeyOptions,
     SecretManager,
 };
 
@@ -59,6 +60,17 @@ enum Commands {
         /// Where to store the private key
         #[arg(long, value_enum, default_value_t = KeyStore::File)]
         store: KeyStore,
+    },
+    /// Migrate to a fresh post-quantum key: re-encrypt every encrypted
+    /// value and replace the key where it is stored
+    Rekey {
+        /// Environment files to migrate (default: every .env and .env.*
+        /// file in the current directory)
+        files: Vec<PathBuf>,
+        /// Also write the new key to this file (required when the current
+        /// key only comes from an environment variable)
+        #[arg(long)]
+        new_key_file: Option<PathBuf>,
     },
     /// Encrypt sensitive values in an environment file
     Encrypt {
@@ -182,6 +194,10 @@ fn main() -> Result<()> {
             force,
             store,
         } => keygen(output, force, store),
+        Commands::Rekey {
+            files,
+            new_key_file,
+        } => rekey(files, new_key_file),
         Commands::Encrypt { file, keys, auto } => encrypt(file, keys, auto),
         Commands::Edit { file } => edit(file),
         Commands::Set { pair, file } => set(pair, file),
@@ -216,7 +232,6 @@ fn main() -> Result<()> {
 fn keygen(output: Option<PathBuf>, force: bool, store: KeyStore) -> Result<()> {
     use dotenvage::{
         KeyGenOptions,
-        KeyLocation,
         KeyStoreTarget,
     };
 
@@ -240,32 +255,72 @@ fn keygen(output: Option<PathBuf>, force: bool, store: KeyStore) -> Result<()> {
     .context("Failed to generate and save key")?;
 
     for loc in &result.locations {
-        match loc {
-            KeyLocation::UserFile(p) => {
-                println!("Private key saved to: {}", p.display());
-            }
-            KeyLocation::OsKeychain { service, account } => {
-                println!(
-                    "Private key saved to OS keychain \
-                     (service: {}, account: {})",
-                    service, account
-                );
-            }
-            KeyLocation::SystemKeychain { service, account } => {
-                println!(
-                    "Private key saved to System Keychain \
-                     (service: {}, account: {})",
-                    service, account
-                );
-            }
-            KeyLocation::SystemFile(p) => {
-                println!("Private key saved to system store: {}", p.display());
-            }
-        }
+        print_key_location(loc);
     }
 
     println!("Public recipient: {}", result.public_key);
     Ok(())
+}
+
+fn rekey(files: Vec<PathBuf>, new_key_file: Option<PathBuf>) -> Result<()> {
+    let report = SecretManager::rekey(RekeyOptions {
+        files,
+        new_key_file,
+    })
+    .context("Rekey failed")?;
+
+    println!(
+        "Previous key: {} from {}",
+        report.previous_kind, report.previous_source
+    );
+    println!(
+        "Previous key backed up to: {}",
+        report.backup_path.display()
+    );
+    for loc in &report.key_locations {
+        print_key_location(loc);
+    }
+    println!("New public recipient: {}", report.new_public_key);
+    if report.files.is_empty() {
+        println!("No encrypted values found; no .env file was changed.");
+    }
+    for file in &report.files {
+        println!(
+            "✓ Re-encrypted {} value(s) in {}",
+            file.variables().len(),
+            file.path().display()
+        );
+        for variable in file.variables() {
+            println!("    - {}", variable.name());
+        }
+    }
+    Ok(())
+}
+
+fn print_key_location(loc: &dotenvage::KeyLocation) {
+    use dotenvage::KeyLocation;
+    match loc {
+        KeyLocation::UserFile(p) => {
+            println!("Private key saved to: {}", p.display());
+        }
+        KeyLocation::OsKeychain { service, account } => {
+            println!(
+                "Private key saved to OS keychain \
+                 (service: {}, account: {})",
+                service, account
+            );
+        }
+        KeyLocation::SystemKeychain { service, account } => {
+            println!(
+                "Private key saved to System Keychain \
+                 (service: {}, account: {})",
+                service, account
+            );
+        }
+        KeyLocation::SystemFile(p) => {
+            println!("Private key saved to system store: {}", p.display());
+        }
+    }
 }
 
 fn encrypt(file: PathBuf, keys: Option<Vec<String>>, auto: bool) -> Result<()> {

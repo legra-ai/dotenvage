@@ -36,7 +36,7 @@ impl JsSecretManager {
         })
     }
 
-    /// Gets the public key as a string in age format (starts with `age1`)
+    /// Gets the public key as a string in age format (starts with `age1pq1`)
     #[napi]
     pub fn public_key_string(&self) -> String {
         self.inner.public_key_string()
@@ -64,25 +64,21 @@ impl JsSecretManager {
         SecretManager::is_encrypted(&value)
     }
 
-    /// Returns the raw identity string (`AGE-SECRET-KEY-1...`)
+    /// Returns the raw identity string (`AGE-SECRET-KEY-PQ-1...`, or
+    /// `AGE-SECRET-KEY-1...` for a decrypt-only legacy key)
     #[napi]
     pub fn identity_string(&self) -> String {
         self.inner.identity_string()
     }
 
     /// Creates a SecretManager from an existing identity string
+    /// (`AGE-SECRET-KEY-PQ-1...`, or a decrypt-only legacy
+    /// `AGE-SECRET-KEY-1...`)
     #[napi(factory)]
     pub fn from_identity_string(identity: String) -> Result<Self> {
-        use age::x25519;
-
-        // Parse the identity string directly (age format)
-        let parsed_identity = identity
-            .parse::<x25519::Identity>()
+        let inner = SecretManager::from_identity_string(&identity)
             .map_err(|e| Error::new(Status::GenericFailure, format!("Invalid identity: {}", e)))?;
-
-        Ok(Self {
-            inner: SecretManager::from_identity(parsed_identity),
-        })
+        Ok(Self { inner })
     }
 }
 

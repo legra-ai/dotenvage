@@ -44,6 +44,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // daemon can now decrypt secrets
     }
 
+    // Migrate every .env* file in the current directory to a new
+    // post-quantum key (legacy X25519 keys can only decrypt)
+    use dotenvage::RekeyOptions;
+    let report = SecretManager::rekey(RekeyOptions::default())?;
+    println!("Old key backed up to {}", report.backup_path.display());
+
     Ok(())
 }
 ```

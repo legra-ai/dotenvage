@@ -25,7 +25,7 @@ Tests for the Node.js bindings of dotenvage.
    keys, set:
 
    ```bash
-   export DOTENVAGE_AGE_KEY="AGE-SECRET-KEY-1..."
+   export DOTENVAGE_AGE_KEY="AGE-SECRET-KEY-PQ-1..."
    ```
 
 ### Run All Tests

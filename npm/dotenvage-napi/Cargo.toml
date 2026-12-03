@@ -14,7 +14,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 dotenvage = { path = "../../", default-features = false }
-age = { version = "0.12.1", features = ["armor"] }
 napi = { version = "3.12.1", default-features = false, features = [
     "napi6",
     "napi7",

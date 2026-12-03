@@ -61,8 +61,8 @@ fn generate_and_save_file_creates_valid_key() {
 
     // Public key is valid
     assert!(
-        result.public_key.starts_with("age1"),
-        "public key should start with age1"
+        result.public_key.starts_with("age1pq1"),
+        "public key should be a post-quantum age1pq1 recipient"
     );
 
     // Manager can encrypt/decrypt
@@ -110,7 +110,7 @@ fn generate_and_save_file_force_overwrites() {
 
     let content = fs::read_to_string(&path).unwrap();
     assert!(content.contains("AGE-SECRET-KEY-"));
-    assert!(result.public_key.starts_with("age1"));
+    assert!(result.public_key.starts_with("age1pq1"));
 }
 
 // ── identity_string() ────────────────────────────────────────
@@ -121,7 +121,7 @@ fn identity_string_is_accessible_and_roundtrips() {
     let id_str = manager.identity_string();
 
     assert!(
-        id_str.starts_with("AGE-SECRET-KEY-"),
+        id_str.starts_with("AGE-SECRET-KEY-PQ-1"),
         "identity_string should be an AGE secret key"
     );
 
@@ -129,11 +129,7 @@ fn identity_string_is_accessible_and_roundtrips() {
     let encrypted = manager.encrypt_value("roundtrip").unwrap();
 
     // Parse the identity string back into a manager
-    let reloaded: SecretManager = {
-        use age::x25519;
-        let identity: x25519::Identity = id_str.parse().unwrap();
-        SecretManager::from_identity(identity)
-    };
+    let reloaded = SecretManager::from_identity_string(&id_str).unwrap();
     let decrypted = reloaded.decrypt_value(&encrypted).unwrap();
     assert_eq!(decrypted, "roundtrip");
 }
@@ -408,7 +404,7 @@ fn keygen_result_has_all_fields() {
     ));
 
     // public_key is a valid age recipient
-    assert!(result.public_key.starts_with("age1"));
+    assert!(result.public_key.starts_with("age1pq1"));
 
     // manager works
     let enc = result.manager.encrypt_value("test").unwrap();

@@ -41,7 +41,8 @@ class SecretManager:
         """Create a SecretManager from an existing age identity string.
 
         Args:
-            identity: An age identity string (starts with AGE-SECRET-KEY-).
+            identity: An age identity string (AGE-SECRET-KEY-PQ-..., or a
+                decrypt-only legacy AGE-SECRET-KEY-1...).
 
         Returns:
             A SecretManager using the provided identity.
@@ -67,7 +68,7 @@ class SecretManager:
         """Get the public key as a string in age format.
 
         Returns:
-            The public key string (starts with age1).
+            The public key string (starts with age1pq1).
         """
         ...
 

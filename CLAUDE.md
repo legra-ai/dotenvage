@@ -28,7 +28,8 @@ all repositories.
 ## Project Overview
 
 dotenvage is a Rust CLI and library for encrypting secrets in `.env`
-files using age encryption (X25519). It enables safe version control
+files using age encryption (hybrid post-quantum ML-KEM-768 + X25519
+recipient; legacy X25519 keys are decrypt-only). It enables safe version control
 of `.env*` files with encrypted sensitive values.
 
 ## Build Commands
@@ -62,9 +63,11 @@ npm test
 ### Rust Core (`src/`)
 
 - **lib.rs** - Public exports: `SecretManager`, `EnvLoader`, `AutoDetectPatterns`, error types
-- **manager.rs** - X25519 encryption/decryption, key discovery, `ENC[AGE:b64:...]` format
+- **key.rs** - `AgeKey` (post-quantum or decrypt-only legacy X25519)
+- **manager.rs** - encryption/decryption, key discovery, `ENC[AGE:b64:...]` format
+- **rekey.rs** - `rekey` migration to a fresh post-quantum key
 - **loader.rs** - `.env*` file loading with power-set layering algorithm, OS/arch normalization
-- **main.rs** - CLI implementation (keygen, encrypt, decrypt, edit, set, get, list, dump)
+- **main.rs** - CLI implementation (keygen, rekey, encrypt, decrypt, edit, set, get, list, dump)
 - **error.rs** - `SecretsError` enum and `SecretsResult<T>`
 
 ### Node.js Bindings (`npm/`)

@@ -20,10 +20,10 @@ class TestSecretManagerGenerate:
         assert manager1.public_key_string() != manager2.public_key_string()
 
     def test_public_key_has_age_format(self):
-        """Test that public key starts with age1."""
+        """Test that public key is a post-quantum age1pq1 recipient."""
         manager = dotenvage.SecretManager.generate()
         public_key = manager.public_key_string()
-        assert public_key.startswith("age1")
+        assert public_key.startswith("age1pq1")
 
 
 class TestSecretManagerEncryption:

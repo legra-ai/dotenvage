@@ -17,14 +17,19 @@ use std::path::{
     PathBuf,
 };
 
+use age::pq;
 use age::secrecy::ExposeSecret;
-use age::x25519;
 use base64::Engine as _;
 
 use crate::error::{
     SecretsError,
     SecretsResult,
 };
+use crate::key::{
+    AgeKey,
+    AgeKeyKind,
+};
+use crate::key_source::KeySource;
 
 /// Target credential store for key operations.
 ///
@@ -94,7 +99,7 @@ pub struct KeyGenResult {
     pub manager: SecretManager,
     /// Where the key was persisted.
     pub locations: Vec<KeyLocation>,
-    /// Public key string (`age1...`).
+    /// Public recipient string (`age1pq1...`).
     pub public_key: String,
 }
 
@@ -107,10 +112,13 @@ impl std::fmt::Debug for KeyGenResult {
     }
 }
 
-/// Manages encryption and decryption of secrets using age/X25519.
+/// Manages encryption and decryption of secrets using age.
 ///
 /// `SecretManager` provides a simple interface for encrypting and decrypting
-/// sensitive values. It uses the age encryption format with X25519 keys.
+/// sensitive values. New keys are hybrid post-quantum age identities
+/// (ML-KEM-768 + X25519 via HPKE). Legacy X25519 keys are accepted for
+/// decryption only; migrate them with `dotenvage rekey`
+/// ([`SecretManager::rekey`]).
 ///
 /// Encrypted values are stored in the compact format: `ENC[AGE:b64:...]`
 ///
@@ -135,7 +143,7 @@ impl std::fmt::Debug for KeyGenResult {
 /// ```
 #[derive(Clone)]
 pub struct SecretManager {
-    identity: x25519::Identity,
+    key: AgeKey,
 }
 
 trait KeyBackend {
@@ -580,7 +588,7 @@ impl SecretManager {
         Self::load_key()
     }
 
-    /// Generates a new random identity.
+    /// Generates a new random hybrid post-quantum identity.
     ///
     /// Use this when creating a new encryption key. You'll typically want to
     /// save this key using [`save_key`](Self::save_key) or
@@ -603,19 +611,39 @@ impl SecretManager {
     /// ```
     pub fn generate() -> SecretsResult<Self> {
         Ok(Self {
-            identity: x25519::Identity::generate(),
+            key: AgeKey::generate(),
         })
     }
 
-    /// Creates a `SecretManager` from an existing identity.
-    ///
-    /// Use this when you have an age X25519 identity that you want to use
-    /// directly.
-    pub fn from_identity(identity: x25519::Identity) -> Self {
-        Self { identity }
+    /// Creates a `SecretManager` from an existing hybrid post-quantum
+    /// identity.
+    pub fn from_identity(identity: pq::Identity) -> Self {
+        Self {
+            key: AgeKey::PostQuantum(identity),
+        }
     }
 
-    /// Creates a `SecretManager` from an age X25519 identity string.
+    /// Creates a `SecretManager` from a typed [`AgeKey`] (post-quantum or
+    /// legacy X25519).
+    pub fn from_key(key: AgeKey) -> Self {
+        Self { key }
+    }
+
+    /// Returns the loaded key.
+    pub fn key(&self) -> &AgeKey {
+        &self.key
+    }
+
+    /// Returns the kind of the loaded key.
+    pub fn key_kind(&self) -> AgeKeyKind {
+        self.key.kind()
+    }
+
+    /// Creates a `SecretManager` from an age identity string.
+    ///
+    /// Accepts hybrid post-quantum identities (`AGE-SECRET-KEY-PQ-1...`)
+    /// and legacy X25519 identities (`AGE-SECRET-KEY-1...`). A legacy key
+    /// can only decrypt.
     ///
     /// This constructor keeps the concrete `age` identity type inside
     /// dotenvage, so callers that persist or receive an identity as text do
@@ -623,7 +651,8 @@ impl SecretManager {
     ///
     /// # Errors
     ///
-    /// Returns an error when `identity` is not a valid age X25519 identity.
+    /// Returns an error when `identity` is not a valid post-quantum or
+    /// legacy X25519 age identity.
     ///
     /// # Examples
     ///
@@ -641,15 +670,22 @@ impl SecretManager {
         Self::load_from_string(identity)
     }
 
-    /// Gets the public key (recipient) corresponding to this identity.
+    /// Gets the hybrid post-quantum recipient corresponding to this
+    /// identity.
     ///
-    /// The public key can be shared with others who want to encrypt values
+    /// The recipient can be shared with others who want to encrypt values
     /// that only you can decrypt.
-    pub fn public_key(&self) -> x25519::Recipient {
-        self.identity.to_public()
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SecretsError::LegacyKeyCannotEncrypt`] when the loaded key
+    /// is a legacy X25519 key.
+    pub fn public_key(&self) -> SecretsResult<pq::Recipient> {
+        self.key.encryption_recipient()
     }
 
-    /// Gets the public key as a string in age format (starts with `age1`).
+    /// Gets the recipient as a string in age format (`age1pq1...`, or the
+    /// legacy `age1...` form for a decrypt-only legacy key).
     ///
     /// # Examples
     ///
@@ -659,12 +695,12 @@ impl SecretManager {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// let manager = SecretManager::generate()?;
     /// let public_key = manager.public_key_string();
-    /// assert!(public_key.starts_with("age1"));
+    /// assert!(public_key.starts_with("age1pq1"));
     /// # Ok(())
     /// # }
     /// ```
     pub fn public_key_string(&self) -> String {
-        self.public_key().to_string()
+        self.key.recipient_string()
     }
 
     /// Encrypts a plaintext value and wraps it in the format
@@ -675,7 +711,8 @@ impl SecretManager {
     ///
     /// # Errors
     ///
-    /// Returns an error if encryption fails.
+    /// Returns [`SecretsError::LegacyKeyCannotEncrypt`] when the loaded key
+    /// is a legacy X25519 key, or an error if encryption fails.
     ///
     /// # Examples
     ///
@@ -690,7 +727,7 @@ impl SecretManager {
     /// # }
     /// ```
     pub fn encrypt_value(&self, plaintext: &str) -> SecretsResult<String> {
-        let recipient = self.public_key();
+        let recipient = self.key.encryption_recipient()?;
         let recipients: Vec<&dyn age::Recipient> = vec![&recipient];
         let encryptor = age::Encryptor::with_recipients(recipients.into_iter())
             .map_err(|e: age::EncryptError| SecretsError::EncryptionFailed(e.to_string()))?;
@@ -759,7 +796,7 @@ impl SecretManager {
 
             let decryptor = age::Decryptor::new(&encrypted[..])
                 .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
-            let identities: Vec<&dyn age::Identity> = vec![&self.identity];
+            let identities: Vec<&dyn age::Identity> = vec![self.key.as_identity()];
             let mut reader = decryptor
                 .decrypt(identities.into_iter())
                 .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
@@ -777,7 +814,7 @@ impl SecretManager {
             let armor_reader = age::armor::ArmoredReader::new(trimmed.as_bytes());
             let decryptor = age::Decryptor::new(armor_reader)
                 .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
-            let identities: Vec<&dyn age::Identity> = vec![&self.identity];
+            let identities: Vec<&dyn age::Identity> = vec![self.key.as_identity()];
             let mut reader = decryptor
                 .decrypt(identities.into_iter())
                 .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
@@ -1138,46 +1175,125 @@ impl SecretManager {
     /// Returns an error if no key can be found in any of the standard
     /// locations or if the key file/string is invalid.
     pub fn load_key() -> SecretsResult<Self> {
+        Self::load_key_with_source().map(|(manager, _)| manager)
+    }
+
+    /// Loads the identity like [`load_key`](Self::load_key) and also
+    /// reports the store it was loaded from.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if no key can be found in any of the standard
+    /// locations or if the key is invalid.
+    pub fn load_key_with_source() -> SecretsResult<(Self, KeySource)> {
         // FIRST: Try to discover AGE_KEY_NAME from .env files before
         // doing anything else. This allows project-specific key
         // discovery from .env configuration.
         Self::discover_age_key_name_from_env_files()?;
 
-        if let Ok(data) = std::env::var("DOTENVAGE_AGE_KEY") {
-            return Self::load_from_string(&data);
-        }
-        if let Ok(data) = std::env::var("AGE_KEY") {
-            return Self::load_from_string(&data);
-        }
-        if let Ok(data) = std::env::var("EKG_AGE_KEY") {
-            return Self::load_from_string(&data);
+        for var in KeySource::ENV_VARS {
+            if let Ok(data) = std::env::var(var) {
+                return Ok((Self::load_from_string(&data)?, KeySource::EnvVar(var)));
+            }
         }
 
         // Step 4: OS user keychain
         let key_name = Self::key_name_from_env_or_default();
         let keychain_service = Self::keychain_service_name();
-        let os_keychain_backend = OsKeychainBackend::new(keychain_service, key_name.clone());
+        let os_keychain_backend =
+            OsKeychainBackend::new(keychain_service.clone(), key_name.clone());
         if let Some(data) = os_keychain_backend.load_identity_string()? {
-            return Self::load_from_string(&data);
+            return Ok((
+                Self::load_from_string(&data)?,
+                KeySource::OsKeychain {
+                    service: keychain_service,
+                    account: key_name,
+                },
+            ));
         }
 
         // Step 5: System-level store
-        let system_backend = SystemStoreBackend::new(key_name);
+        let system_backend = SystemStoreBackend::new(key_name.clone());
         if let Some(data) = system_backend.load_identity_string()? {
-            return Self::load_from_string(&data);
+            return Ok((
+                Self::load_from_string(&data)?,
+                KeySource::SystemStore { key_name },
+            ));
         }
 
         // Step 6-7: File-based key
         let key_path = Self::key_path_from_env_or_default();
         let file_backend = FileKeyBackend::new(key_path.clone());
         if let Some(data) = file_backend.load_identity_string()? {
-            return Self::load_from_string(&data);
+            return Ok((Self::load_from_string(&data)?, KeySource::File(key_path)));
         }
         Err(SecretsError::KeyLoadFailed(format!(
             "no key found (env vars, OS keychain, system store, \
              or key file at {})",
             key_path.display()
         )))
+    }
+
+    /// Reads the raw identity currently held by `source`, if any.
+    pub(crate) fn read_identity_from(source: &KeySource) -> SecretsResult<Option<String>> {
+        match source {
+            KeySource::EnvVar(var) => Ok(std::env::var(var).ok()),
+            KeySource::OsKeychain { service, account } => {
+                OsKeychainBackend::new(service.clone(), account.clone()).load_identity_string()
+            }
+            KeySource::SystemStore { key_name } => {
+                SystemStoreBackend::new(key_name.clone()).load_identity_string()
+            }
+            KeySource::File(path) => FileKeyBackend::new(path.clone()).load_identity_string(),
+        }
+    }
+
+    /// Replaces the identity held by `source` with this manager's key.
+    pub(crate) fn write_identity_to(&self, source: &KeySource) -> SecretsResult<KeyLocation> {
+        match source {
+            KeySource::EnvVar(var) => Err(SecretsError::RekeyKeyStoreUnsupported(format!(
+                "cannot write a key into environment variable {var}"
+            ))),
+            KeySource::OsKeychain { service, account } => {
+                OsKeychainBackend::new(service.clone(), account.clone())
+                    .save_identity_string(&self.identity_string())?;
+                Ok(KeyLocation::OsKeychain {
+                    service: service.clone(),
+                    account: account.clone(),
+                })
+            }
+            KeySource::SystemStore { key_name } => self.save_key_to_system_store_as(key_name),
+            KeySource::File(path) => {
+                self.save_key(path)?;
+                Ok(KeyLocation::UserFile(path.clone()))
+            }
+        }
+    }
+
+    /// Lists every persistent store the key discovery chain consults for
+    /// the current key name: OS keychain, system store, and key file.
+    pub(crate) fn persistent_key_sources() -> Vec<KeySource> {
+        let key_name = Self::key_name_from_env_or_default();
+        // bounded: always exactly three stores
+        vec![
+            KeySource::OsKeychain {
+                service: Self::keychain_service_name(),
+                account: key_name.clone(),
+            },
+            KeySource::SystemStore { key_name },
+            KeySource::File(Self::key_path_from_env_or_default()),
+        ]
+    }
+
+    /// Returns the path next to which `rekey` backs up the key held by
+    /// `source` before replacing it.
+    pub(crate) fn backup_base_path_for(source: &KeySource) -> Option<PathBuf> {
+        match source {
+            KeySource::EnvVar(_) => None,
+            KeySource::OsKeychain { .. } => Some(Self::key_path_from_env_or_default()),
+            KeySource::SystemStore { key_name } => Some(system_store_path_for(key_name)),
+            KeySource::File(path) => Some(path.clone()),
+        }
     }
 
     /// Attempts to discover AGE_KEY_NAME from .env files in the current
@@ -1277,20 +1393,20 @@ impl SecretManager {
     }
 
     fn load_from_string(data: &str) -> SecretsResult<Self> {
-        let identity = data
-            .parse::<x25519::Identity>()
-            .map_err(|e| SecretsError::KeyLoadFailed(format!("parse key: {}", e)))?;
-        Ok(Self { identity })
+        Ok(Self {
+            key: data.parse::<AgeKey>()?,
+        })
     }
 
-    /// Returns the raw identity string (`AGE-SECRET-KEY-1...`).
+    /// Returns the raw identity string (`AGE-SECRET-KEY-PQ-1...`, or
+    /// `AGE-SECRET-KEY-1...` for a legacy key).
     ///
     /// Use this when you need to embed the key in a service definition
     /// for environments where keychain access is unavailable (e.g.,
     /// containers). Handle the returned string carefully — it is the
     /// private key in plaintext.
     pub fn identity_string(&self) -> String {
-        self.identity.to_string().expose_secret().to_string()
+        self.key.to_secret_string().expose_secret().to_string()
     }
 
     fn key_name_from_env_or_default() -> String {

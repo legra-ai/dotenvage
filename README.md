@@ -10,6 +10,11 @@
 
 Dotenv with age encryption: encrypt/decrypt secrets in `.env` files.
 
+Secrets are encrypted to age's hybrid post-quantum recipient
+(ML-KEM-768 + X25519). Keys made by older releases are legacy
+X25519 keys that can only decrypt: run `dotenvage rekey` to migrate
+(see [Key management](docs/key-management.md)).
+
 **The key advantage**: With encrypted secrets, you can safely **commit
 all your `.env*` files to version control** - including production
 configs, user-specific settings, and files with sensitive data. No
