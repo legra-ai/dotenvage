@@ -25,12 +25,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: EKGF/grapharch/.github/actions/grapharch@latest
         with:
-          python-version: '3.12'
-      - name: Install the latest published GraphArch
-        run: |
-          python -m pip install --upgrade --only-binary=:all: grapharch
+          mode: install
       - name: Record the generator version and source revision
         run: grapharch --version
       - name: Build documentation

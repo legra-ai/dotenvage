@@ -21,9 +21,9 @@ GUIDES = {
 
 
 class GraphArchWorkflowTests(unittest.TestCase):
-    def test_generator_is_upgraded_from_the_latest_published_wheel(self) -> None:
+    def test_generator_uses_the_latest_shared_action(self) -> None:
         workflow = (REPOSITORY / ".github/workflows/grapharch.yml").read_text()
-        self.assertIn("python -m pip install --upgrade --only-binary=:all: grapharch", workflow)
+        self.assertIn("uses: EKGF/grapharch/.github/actions/grapharch@latest", workflow)
         self.assertIn("grapharch --version", workflow)
         self.assertNotIn("uses: EKGF/grapharch@", workflow)
 
