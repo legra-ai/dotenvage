@@ -1,6 +1,6 @@
 {
   "name": "dotenvage-workspace",
-  "version": "0.8.44",
+  "version": "0.8.45",
   "description": "Dotenv with age encryption - Workspace root",
   "private": true,
   "scripts": {
