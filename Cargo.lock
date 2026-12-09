@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "dotenvage"
-version = "0.8.47"
+version = "0.8.48"
 dependencies = [
  "age",
  "anyhow",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "dotenvage-napi"
-version = "0.8.47"
+version = "0.8.48"
 dependencies = [
  "dotenvage",
  "napi",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "dotenvage-pyo3"
-version = "0.8.47"
+version = "0.8.48"
 dependencies = [
  "dotenvage",
  "pyo3",
