@@ -162,6 +162,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
                      "dependabot-approve.yml", "dependabot-automerge.yml"]:
             self.assertFalse((workflows / name).exists(), name)
 
+    def test_dependency_approval_and_merge_wait_for_trusted_ci(self) -> None:
+        workflows = Path(__file__).parents[1] / ".github/workflows"
+        for path in workflows.glob("*.yml"):
+            workflow = path.read_text()
+            if "pull_request_target" not in workflow:
+                continue
+            with self.subTest(workflow=path.name):
+                self.assertNotRegex(workflow, r"(?m)gh\s+pr\s+(?:review|merge)\b")
+
     def test_release_remains_draft_until_all_registries_finish(self) -> None:
         self.assertIn("draft: true", WORKFLOW)
         self.assertLess(WORKFLOW.index("name: Publish to PyPI"),
