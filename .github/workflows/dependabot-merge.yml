@@ -18,7 +18,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_MERGER_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
-      - uses: legra-ai/github-actions/.github/actions/merge-tested-dependabot@d69374849aa2a38d8a297e68e468f397162d43c9
+      - uses: legra-ai/github-actions/.github/actions/merge-tested-dependabot@a93ab607fef40c723dc8954060909a9af07adfa2
         with:
           token: ${{ steps.merger.outputs.token }}
           app-id: ${{ secrets.RELEASE_MERGER_APP_ID }}
