@@ -33,7 +33,6 @@ updates:
     # Add labels for easier identification
     labels:
       - "dependencies"
-      - "automated"
     # Commit message prefix follows conventional commits
     commit-message:
       prefix: "build"
@@ -52,8 +51,7 @@ updates:
         patterns:
           - "*"
     labels:
-      - "github-actions"
-      - "automated"
+      - "dependencies"
     commit-message:
       prefix: "ci"
       include: "scope"
