@@ -47,6 +47,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_release_workflow.py
       - name: Check interrupted package publication
         run: python3 -m unittest discover -s tests -p test_release_packages.py
+      - name: Check the Homebrew formula release assets
+        run: python3 -m unittest discover -s tests -p test_homebrew_formula.py
       - name: Require binding test failures when the native package cannot load
         run: python3 -m unittest discover -s tests -p test_binding_failures.py
       - name: Install commit validator
@@ -289,6 +291,7 @@ jobs:
             /.github/workflows/ci.yml
             /scripts/zig-cc.py
             /scripts/verify-glibc.py
+            /scripts/homebrew-formula.py
             /tests/test_zig_linker.py
             /tests/test_glibc_requirement.py
 
@@ -347,7 +350,9 @@ jobs:
           cp target/${{ matrix.platform.target }}/release/dotenvage artifacts/
           cd artifacts
           zip dotenvage-${{ matrix.platform.target }}.zip dotenvage
-          sha256sum dotenvage-${{ matrix.platform.target }}.zip > dotenvage-${{ matrix.platform.target }}.sha256
+          cd ..
+          python3 release-controls/scripts/homebrew-formula.py manifest \
+            --target ${{ matrix.platform.target }} --artifacts artifacts
 
       - name: Create CLI archive (Windows)
         if: runner.os == 'Windows'
@@ -357,15 +362,17 @@ jobs:
           cp target/${{ matrix.platform.target }}/release/dotenvage.exe artifacts/
           cd artifacts
           7z a dotenvage-${{ matrix.platform.target }}.zip dotenvage.exe
-          sha256sum dotenvage-${{ matrix.platform.target }}.zip > dotenvage-${{ matrix.platform.target }}.sha256
+          sha256sum dotenvage-${{ matrix.platform.target }}.zip > dotenvage-${{ matrix.platform.target }}.zip.sha256
 
       - name: Upload CLI artifact
         uses: actions/upload-artifact@v7
         with:
           name: cli-${{ matrix.platform.target }}
+          # Unix archives also carry the identity manifest the Homebrew formula is rendered from.
           path: |
             artifacts/dotenvage-${{ matrix.platform.target }}.zip
-            artifacts/dotenvage-${{ matrix.platform.target }}.sha256
+            artifacts/dotenvage-${{ matrix.platform.target }}.zip.sha256
+            artifacts/dotenvage-${{ matrix.platform.target }}.json
           retention-days: 7
           if-no-files-found: error
 
@@ -486,6 +493,15 @@ jobs:
           fetch-depth: 0
           ref: ${{ needs.version-check.outputs.revision }}
           token: ${{ steps.writer.outputs.token }}
+      # Recovery renders the formula with the executing workflow's controls.
+      - name: Checkout release controls
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-controls
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/homebrew-formula.py
 
       - name: Create Release Tag
         uses: legra-ai/github-actions/.github/actions/tag-tested-release@ab558021f811c80b36a620fba83a392119cbcc89
@@ -507,6 +523,13 @@ jobs:
           merge-multiple: true
           path: release-artifacts/
 
+      - name: Render the checksum-bound Homebrew formula
+        run: |
+          python3 release-controls/scripts/homebrew-formula.py formula \
+            --artifacts release-artifacts \
+            --version ${{ needs.version-check.outputs.new_version }} \
+            --revision ${{ needs.version-check.outputs.revision }}
+
       - name: List release artifacts
         run: |
           echo "Release artifacts:"
@@ -525,6 +548,8 @@ jobs:
           files: |
             release-artifacts/*.zip
             release-artifacts/*.sha256
+            release-artifacts/*.json
+            release-artifacts/dotenvage.rb
 
       - name: Release Summary
         run: |

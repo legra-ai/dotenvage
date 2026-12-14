@@ -9,7 +9,19 @@ grapharch:
 
 ## CLI (Command Line)
 
-### Using cargo-binstall (Recommended)
+### Using Homebrew
+
+On macOS (Apple Silicon) and Linux (x86_64, ARM64):
+
+```bash
+brew install legra-ai/tap/dotenvage
+```
+
+Each release attaches a `dotenvage.rb` formula bound to the checksums of its
+archives; the [legra-ai tap](https://github.com/legra-ai/homebrew-tap) verifies
+and adopts it.
+
+### Using cargo-binstall
 
 The fastest way to install pre-built binaries:
 
