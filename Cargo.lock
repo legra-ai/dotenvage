@@ -1636,9 +1636,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rhusky"
-version = "2.0.17"
+version = "2.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee645a272d921aecc7795ac5522ceab65badc50b64da83f11f8cb3b2f5ab1fa8"
+checksum = "cf0dff4d1cfafe574b7fb6e847466ea3409df9bdb2ef05bc6e6d24736b5191a9"
 dependencies = [
  "async-fs-io",
  "tokio",
@@ -2052,9 +2052,9 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.54.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
 dependencies = [
  "bytes",
  "pin-project-lite",
