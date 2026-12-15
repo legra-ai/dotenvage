@@ -25,6 +25,18 @@ pub enum SecretsError {
     #[error("decryption failed: {0}")]
     DecryptionFailed(String),
 
+    /// An encrypted value in an environment file could not be decrypted.
+    /// Loading refuses the whole file set rather than dropping the value.
+    #[error("cannot decrypt {variable} in {path}: {reason}")]
+    UndecryptableValue {
+        /// The file holding the value.
+        path: String,
+        /// The variable holding the value.
+        variable: String,
+        /// Why the value could not be decrypted.
+        reason: DecryptFailure,
+    },
+
     /// Failed to read an environment file.
     #[error("env file read failed for {path}: {reason}")]
     EnvFileReadFailed {
@@ -87,4 +99,48 @@ pub enum SecretsError {
     /// from. Nothing was written.
     #[error("rekey refused: {0} (nothing was written)")]
     RekeyKeyStoreUnsupported(String),
+}
+
+/// Why an encrypted value could not be decrypted.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum DecryptFailure {
+    /// The value was encrypted to recipients the loaded key is not
+    /// among.
+    #[error(
+        "no matching identity: the value was encrypted to a recipient \
+         the loaded age key does not hold"
+    )]
+    NoMatchingIdentity,
+    /// The value is not well-formed age ciphertext (bad base64, header,
+    /// or payload).
+    #[error("invalid ciphertext: {0}")]
+    InvalidCiphertext(String),
+    /// The plaintext is not valid UTF-8.
+    #[error("plaintext is not valid UTF-8: {0}")]
+    NotUtf8(String),
+}
+
+impl DecryptFailure {
+    /// Classifies an age decryption error.
+    pub(crate) fn from_age(err: &age::DecryptError) -> Self {
+        match err {
+            age::DecryptError::NoMatchingKeys => Self::NoMatchingIdentity,
+            other => Self::InvalidCiphertext(other.to_string()),
+        }
+    }
+
+    /// Wraps this failure with the file and variable it concerns.
+    pub fn in_file(self, path: impl Into<String>, variable: impl Into<String>) -> SecretsError {
+        SecretsError::UndecryptableValue {
+            path: path.into(),
+            variable: variable.into(),
+            reason: self,
+        }
+    }
+}
+
+impl From<DecryptFailure> for SecretsError {
+    fn from(failure: DecryptFailure) -> Self {
+        Self::DecryptionFailed(failure.to_string())
+    }
 }

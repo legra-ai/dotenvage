@@ -13,6 +13,7 @@ pub mod patterns;
 pub mod rekey;
 
 pub use crate::error::{
+    DecryptFailure,
     SecretsError,
     SecretsResult,
 };
