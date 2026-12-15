@@ -22,6 +22,7 @@ use age::secrecy::ExposeSecret;
 use base64::Engine as _;
 
 use crate::error::{
+    DecryptFailure,
     SecretsError,
     SecretsResult,
 };
@@ -783,6 +784,21 @@ impl SecretManager {
     /// # }
     /// ```
     pub fn decrypt_value(&self, value: &str) -> SecretsResult<String> {
+        self.try_decrypt_value(value).map_err(SecretsError::from)
+    }
+
+    /// Decrypts a value like [`decrypt_value`](Self::decrypt_value), and
+    /// reports why it failed as a typed [`DecryptFailure`].
+    ///
+    /// Unencrypted values pass through unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DecryptFailure::NoMatchingIdentity`] when the loaded key
+    /// is not a recipient of the value, and
+    /// [`DecryptFailure::InvalidCiphertext`] or
+    /// [`DecryptFailure::NotUtf8`] when the value is malformed.
+    pub fn try_decrypt_value(&self, value: &str) -> Result<String, DecryptFailure> {
         let trimmed = value.trim();
 
         // Compact format: ENC[AGE:b64:...]
@@ -792,42 +808,30 @@ impl SecretManager {
         {
             let encrypted = base64::engine::general_purpose::STANDARD
                 .decode(inner)
-                .map_err(|e| SecretsError::DecryptionFailed(format!("invalid base64: {}", e)))?;
-
-            let decryptor = age::Decryptor::new(&encrypted[..])
-                .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
-            let identities: Vec<&dyn age::Identity> = vec![self.key.as_identity()];
-            let mut reader = decryptor
-                .decrypt(identities.into_iter())
-                .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
-
-            let mut decrypted = Vec::new();
-            reader
-                .read_to_end(&mut decrypted)
-                .map_err(|e: std::io::Error| SecretsError::DecryptionFailed(e.to_string()))?;
-            return String::from_utf8(decrypted)
-                .map_err(|e| SecretsError::DecryptionFailed(e.to_string()));
+                .map_err(|e| DecryptFailure::InvalidCiphertext(format!("invalid base64: {e}")))?;
+            return self.decrypt_age(&encrypted[..]);
         }
 
         // Legacy armor format
         if trimmed.starts_with("-----BEGIN AGE ENCRYPTED FILE-----") {
-            let armor_reader = age::armor::ArmoredReader::new(trimmed.as_bytes());
-            let decryptor = age::Decryptor::new(armor_reader)
-                .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
-            let identities: Vec<&dyn age::Identity> = vec![self.key.as_identity()];
-            let mut reader = decryptor
-                .decrypt(identities.into_iter())
-                .map_err(|e: age::DecryptError| SecretsError::DecryptionFailed(e.to_string()))?;
-
-            let mut decrypted = Vec::new();
-            reader
-                .read_to_end(&mut decrypted)
-                .map_err(|e: std::io::Error| SecretsError::DecryptionFailed(e.to_string()))?;
-            return String::from_utf8(decrypted)
-                .map_err(|e| SecretsError::DecryptionFailed(e.to_string()));
+            return self.decrypt_age(age::armor::ArmoredReader::new(trimmed.as_bytes()));
         }
 
         Ok(value.to_string())
+    }
+
+    /// Decrypts one age ciphertext stream with the loaded key.
+    fn decrypt_age<R: Read>(&self, input: R) -> Result<String, DecryptFailure> {
+        let decryptor = age::Decryptor::new(input).map_err(|e| DecryptFailure::from_age(&e))?;
+        let identities: Vec<&dyn age::Identity> = vec![self.key.as_identity()];
+        let mut reader = decryptor
+            .decrypt(identities.into_iter())
+            .map_err(|e| DecryptFailure::from_age(&e))?;
+        let mut decrypted = Vec::new();
+        reader
+            .read_to_end(&mut decrypted)
+            .map_err(|e| DecryptFailure::InvalidCiphertext(e.to_string()))?;
+        String::from_utf8(decrypted).map_err(|e| DecryptFailure::NotUtf8(e.to_string()))
     }
 
     /// Checks if a value is in a recognized encrypted format.

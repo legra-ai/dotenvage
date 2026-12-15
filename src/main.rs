@@ -476,22 +476,24 @@ fn unset(key: String, file: PathBuf) -> Result<()> {
 
 fn get(key: String, file: Option<PathBuf>, verbose_files: bool) -> Result<()> {
     let manager = SecretManager::new().context("Failed to load encryption key")?;
-    let value = if let Some(file_path) = file {
+    let decrypted = if let Some(file_path) = file {
         if verbose_files {
             eprintln!("Reading: {}", file_path.display());
         }
         let content = std::fs::read_to_string(&file_path)
             .with_context(|| format!("Failed to read {}", file_path.display()))?;
         let vars = parse_env_file(&content)?;
-        vars.get(&key)
-            .with_context(|| format!("Key '{}' not found in {}", key, file_path.display()))?
-            .clone()
+        let value = vars
+            .get(&key)
+            .with_context(|| format!("Key '{}' not found in {}", key, file_path.display()))?;
+        manager
+            .try_decrypt_value(value)
+            .map_err(|failure| failure.in_file(file_path.display().to_string(), key.as_str()))?
     } else {
-        // Scan ordered files with dynamic dimension discovery
-        let loader = dotenvage::EnvLoader::with_manager(manager.clone());
-        let (vars, paths) = loader
-            .collect_all_vars_from_dir(Path::new("."))
-            .context("Failed to collect environment variables")?;
+        // Scan ordered files with dynamic dimension discovery. The loader
+        // refuses a value it cannot decrypt, naming the variable and file.
+        let loader = dotenvage::EnvLoader::with_manager(manager);
+        let (vars, paths) = loader.collect_all_vars_from_dir(Path::new("."))?;
         if verbose_files {
             for p in &paths {
                 eprintln!("Reading: {}", p.display());
@@ -501,9 +503,6 @@ fn get(key: String, file: Option<PathBuf>, verbose_files: bool) -> Result<()> {
             .with_context(|| format!("Key '{}' not found in any .env* file", key))?
             .clone()
     };
-    let decrypted = manager
-        .decrypt_value(&value)
-        .context("Failed to decrypt value")?;
     println!("{}", decrypted);
     Ok(())
 }
