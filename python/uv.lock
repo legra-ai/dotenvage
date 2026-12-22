@@ -13,7 +13,7 @@ wheels = [
 
 [[package]]
 name = "dotenvage"
-version = "0.8.66"
+version = "0.8.67"
 source = { editable = "." }
 
 [package.dev-dependencies]
