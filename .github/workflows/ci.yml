@@ -52,7 +52,7 @@ jobs:
       - name: Require binding test failures when the native package cannot load
         run: python3 -m unittest discover -s tests -p test_binding_failures.py
       - name: Install commit validator
-        uses: legra-ai/github-actions/.github/actions/setup-cocogitto@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/setup-cocogitto@90e979056bc0282b4fcf134be8c7f8b219d289ae
       - name: Check commit policy
         run: python3 scripts/test-commit-policy.py
 
@@ -178,7 +178,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+      - uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@90e979056bc0282b4fcf134be8c7f8b219d289ae
         id: release
         with:
           release-bump: patch
@@ -243,7 +243,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
       - name: Prepare validated release revision
         id: version
-        uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@90e979056bc0282b4fcf134be8c7f8b219d289ae
         with:
           release-bump: patch
           breaking-change-bump: minor
@@ -504,13 +504,13 @@ jobs:
             /scripts/homebrew-formula.py
 
       - name: Create Release Tag
-        uses: legra-ai/github-actions/.github/actions/tag-tested-release@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/tag-tested-release@90e979056bc0282b4fcf134be8c7f8b219d289ae
         with:
           version: ${{ needs.version-check.outputs.new_version }}
           revision: ${{ needs.version-check.outputs.revision }}
 
       - name: Generate Changelog
-        uses: legra-ai/github-actions/.github/actions/generate-changelog@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/generate-changelog@90e979056bc0282b4fcf134be8c7f8b219d289ae
         with:
           revision: ${{ needs.version-check.outputs.revision }}
           output-file: CHANGELOG_RELEASE.md
@@ -683,7 +683,7 @@ jobs:
         run: python3 scripts/release-packages.py stage
 
       - name: Publish to crates.io
-        uses: legra-ai/github-actions/.github/actions/publish-tested-crate@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/publish-tested-crate@90e979056bc0282b4fcf134be8c7f8b219d289ae
         with:
           crate: dotenvage
           version: ${{ needs.version-check.outputs.new_version }}
@@ -700,7 +700,7 @@ jobs:
           NPM_ARCHIVE: ${{ steps.npm.outputs.npm_archive }}
         run: npm publish "$GITHUB_WORKSPACE/$NPM_ARCHIVE" --access public --provenance --ignore-scripts
       - name: Verify npm publication
-        uses: legra-ai/github-actions/.github/actions/verify-registry-publication@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/verify-registry-publication@90e979056bc0282b4fcf134be8c7f8b219d289ae
         with:
           registry: npm
           package: '@dotenvage/node'
@@ -717,7 +717,7 @@ jobs:
         with:
           packages-dir: pending-wheels/
       - name: Verify complete Python publication
-        uses: legra-ai/github-actions/.github/actions/verify-registry-publication@c61c337dad66ca7761b9c888f6ba5503f5f4723b
+        uses: legra-ai/github-actions/.github/actions/verify-registry-publication@90e979056bc0282b4fcf134be8c7f8b219d289ae
         with:
           registry: pypi
           package: dotenvage
