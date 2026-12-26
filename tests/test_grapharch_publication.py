@@ -54,6 +54,9 @@ class GraphArchPublicationTests(unittest.TestCase):
             build.index("Verify documentation"), build.index("upload-pages-artifact")
         )
         self.assertIn(f"if: {main_push}", build)
+        self.assertIn(
+            "grapharch build --offline --strict . --output output/grapharch\n", build
+        )
         self.assertIn("path: output/grapharch/site/", build)
         self.assertIn(f"if: {main_push}", deployment)
         self.assertIn("needs: documentation", deployment)
