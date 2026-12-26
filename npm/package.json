@@ -86,7 +86,7 @@
     ]
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.8.6",
+    "@napi-rs/cli": "^3.13.0",
     "@types/node": "^26.2.0",
     "typescript": "^7.0.2"
   }
