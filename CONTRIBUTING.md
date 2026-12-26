@@ -82,7 +82,7 @@ The website uses GraphArch 0.2.41 to collect the README and guides.
 From the repository root, run:
 
 ```sh
-grapharch build --offline --strict .
+grapharch build --offline --strict . --output output/grapharch
 python3 -m unittest discover -s tests -p test_grapharch_publication.py
 ```
 
