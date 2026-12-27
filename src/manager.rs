@@ -970,7 +970,7 @@ impl SecretManager {
 
         #[cfg(not(target_os = "macos"))]
         {
-            Ok(KeyLocation::SystemFile(backend.path()))
+            Ok(KeyLocation::SystemFile(backend.path))
         }
     }
 
