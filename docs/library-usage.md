@@ -54,6 +54,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+### Reading a few variables of somebody else's folder
+
+A tool that looks for its own variables in a project it doesn't own can use
+`EnvFolder`. It follows the same [file layering](file-layering.md) as
+`EnvLoader`, and differs in three ways:
+
+- It never changes the process environment.
+- It looks for a key only when a variable you asked for is encrypted. It uses
+  the `AGE_KEY_NAME` in that folder's `.env.local` or `.env`, unless the
+  process environment already has one.
+- A value it can't decrypt is an error on that variable only. Values you
+  didn't ask for are never decrypted, so they can't fail the read.
+
+```rust,no_run
+use dotenvage::EnvFolder;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = EnvFolder::new("../some-project");
+    for variable in folder.variables(|name| name.starts_with("MYAPP_"))? {
+        match variable.value() {
+            Ok(value) => println!("{}: {} characters", variable.name(), value.len()),
+            Err(error) => eprintln!("{}: {error}", variable.name()),
+        }
+    }
+    Ok(())
+}
+```
+
+It reads the given folder only, not the folders above it, and doesn't include
+variables of the process environment. A layering setting such as `NODE_ENV` is
+ignored when it's encrypted.
+
 ## Node.js
 
 ```javascript

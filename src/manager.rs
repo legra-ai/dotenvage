@@ -31,6 +31,7 @@ use crate::key::{
     AgeKeyKind,
 };
 use crate::key_source::KeySource;
+use crate::scope::EnvScope;
 
 /// Target credential store for key operations.
 ///
@@ -336,22 +337,23 @@ fn delete_from_os_keychain(service: &str, account: &str) -> SecretsResult<()> {
 
 struct SystemStoreBackend {
     key_name: String,
+    path: PathBuf,
 }
 
 impl SystemStoreBackend {
     fn new(key_name: String) -> Self {
-        Self { key_name }
+        Self::in_scope(key_name, &EnvScope::default())
     }
 
-    #[allow(dead_code)]
-    fn path(&self) -> PathBuf {
-        system_store_path_for(&self.key_name)
+    fn in_scope(key_name: String, scope: &EnvScope) -> Self {
+        let path = system_store_path_in(&key_name, scope);
+        Self { key_name, path }
     }
 }
 
 impl KeyBackend for SystemStoreBackend {
     fn load_identity_string(&self) -> SecretsResult<Option<String>> {
-        load_from_system_store_impl(&self.key_name)
+        load_from_system_store_impl(&self.key_name, &self.path)
     }
 
     fn save_identity_string(&self, identity: &str) -> SecretsResult<()> {
@@ -369,10 +371,12 @@ impl KeyBackend for SystemStoreBackend {
 /// Default directories:
 /// - Unix (macOS/Linux): `/etc/dotenvage/<key-name>.key`
 /// - Windows: `%ProgramData%\dotenvage\<key-name>.key`
-fn system_store_path_for(_key_name: &str) -> PathBuf {
-    if let Ok(dir) = std::env::var("DOTENVAGE_SYSTEM_STORE_DIR")
-        && !dir.is_empty()
-    {
+fn system_store_path_for(key_name: &str) -> PathBuf {
+    system_store_path_in(key_name, &EnvScope::default())
+}
+
+fn system_store_path_in(_key_name: &str, scope: &EnvScope) -> PathBuf {
+    if let Some(dir) = scope.filled("DOTENVAGE_SYSTEM_STORE_DIR") {
         return PathBuf::from(dir).join(format!("{}.key", _key_name));
     }
 
@@ -395,7 +399,10 @@ fn system_store_path_for(_key_name: &str) -> PathBuf {
     }
 }
 
-fn load_from_system_store_impl(key_name: &str) -> SecretsResult<Option<String>> {
+fn load_from_system_store_impl(
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))] key_name: &str,
+    path: &Path,
+) -> SecretsResult<Option<String>> {
     // Try the System Keychain first on macOS (interactive users).
     #[cfg(target_os = "macos")]
     if let Some(data) = load_from_macos_system_keychain(key_name)? {
@@ -405,11 +412,10 @@ fn load_from_system_store_impl(key_name: &str) -> SecretsResult<Option<String>> 
     // Fall back to the file-based system store on all platforms.
     // On macOS this serves daemon processes that cannot access the
     // System Keychain due to ACL restrictions.
-    let path = system_store_path_for(key_name);
     if !path.exists() {
         return Ok(None);
     }
-    let data = std::fs::read_to_string(&path)
+    let data = std::fs::read_to_string(path)
         .map_err(|e| SecretsError::KeyLoadFailed(format!("read {}: {}", path.display(), e)))?;
     Ok(normalize_key_data(&data))
 }
@@ -964,7 +970,7 @@ impl SecretManager {
 
         #[cfg(not(target_os = "macos"))]
         {
-            Ok(KeyLocation::SystemFile(backend.path()))
+            Ok(KeyLocation::SystemFile(backend.path))
         }
     }
 
@@ -1194,7 +1200,16 @@ impl SecretManager {
         // doing anything else. This allows project-specific key
         // discovery from .env configuration.
         Self::discover_age_key_name_from_env_files()?;
+        Self::load_key_in(&EnvScope::default())
+    }
 
+    /// Loads the key that applies to the `.env` files of `dir`, without
+    /// changing the process environment.
+    pub(crate) fn load_key_for(dir: &Path) -> SecretsResult<Self> {
+        Self::load_key_in(&Self::key_scope_of(dir)?).map(|(manager, _)| manager)
+    }
+
+    fn load_key_in(scope: &EnvScope) -> SecretsResult<(Self, KeySource)> {
         for var in KeySource::ENV_VARS {
             if let Ok(data) = std::env::var(var) {
                 return Ok((Self::load_from_string(&data)?, KeySource::EnvVar(var)));
@@ -1202,7 +1217,7 @@ impl SecretManager {
         }
 
         // Step 4: OS user keychain
-        let key_name = Self::key_name_from_env_or_default();
+        let key_name = Self::key_name_in(scope);
         let keychain_service = Self::keychain_service_name();
         let os_keychain_backend =
             OsKeychainBackend::new(keychain_service.clone(), key_name.clone());
@@ -1217,7 +1232,7 @@ impl SecretManager {
         }
 
         // Step 5: System-level store
-        let system_backend = SystemStoreBackend::new(key_name.clone());
+        let system_backend = SystemStoreBackend::in_scope(key_name.clone(), scope);
         if let Some(data) = system_backend.load_identity_string()? {
             return Ok((
                 Self::load_from_string(&data)?,
@@ -1226,7 +1241,7 @@ impl SecretManager {
         }
 
         // Step 6-7: File-based key
-        let key_path = Self::key_path_from_env_or_default();
+        let key_path = Self::key_path_in(scope);
         let file_backend = FileKeyBackend::new(key_path.clone());
         if let Some(data) = file_backend.load_identity_string()? {
             return Ok((Self::load_from_string(&data)?, KeySource::File(key_path)));
@@ -1317,29 +1332,33 @@ impl SecretManager {
     /// is found but encrypted. AGE key name variables must be plaintext because
     /// they are needed for key discovery, which happens before decryption.
     pub fn discover_age_key_name_from_env_files() -> SecretsResult<()> {
-        // Try to read .env.local first, then .env
-        let env_files = [".env.local", ".env"];
-
-        for env_file in &env_files {
-            let vars = Self::find_dotenvage_vars_in_file(env_file)?;
-            if let Some(key_name) = vars.age_key_name
-                && std::env::var("AGE_KEY_NAME").is_err()
-            {
-                // SAFETY: called during single-threaded startup.
-                unsafe {
-                    std::env::set_var("AGE_KEY_NAME", key_name);
-                }
+        for (name, value) in Self::key_scope_of(Path::new(""))?.into_settings() {
+            // SAFETY: called during single-threaded startup.
+            unsafe {
+                std::env::set_var(name, value);
             }
-            if let Some(dir) = vars.system_store_dir
-                && std::env::var("DOTENVAGE_SYSTEM_STORE_DIR").is_err()
-            {
-                unsafe {
-                    std::env::set_var("DOTENVAGE_SYSTEM_STORE_DIR", dir);
+        }
+        Ok(())
+    }
+
+    /// The key discovery settings of `dir` that the process environment
+    /// does not hold. `.env.local` goes before `.env`.
+    fn key_scope_of(dir: &Path) -> SecretsResult<EnvScope> {
+        let mut scope = EnvScope::default();
+        for env_file in [".env.local", ".env"] {
+            let vars = Self::find_dotenvage_vars_in_file(&dir.join(env_file))?;
+            for (name, value) in [
+                ("AGE_KEY_NAME", vars.age_key_name),
+                ("DOTENVAGE_SYSTEM_STORE_DIR", vars.system_store_dir),
+            ] {
+                if let Some(value) = value
+                    && scope.var(name).is_none()
+                {
+                    scope.set(name, value);
                 }
             }
         }
-
-        Ok(())
+        Ok(scope)
     }
 
     /// Searches a single `.env` file for dotenvage configuration
@@ -1355,7 +1374,7 @@ impl SecretManager {
     ///
     /// Returns an error if an AGE key name variable is found but
     /// encrypted.
-    fn find_dotenvage_vars_in_file(file_path: &str) -> SecretsResult<DotenvageVars> {
+    fn find_dotenvage_vars_in_file(file_path: &Path) -> SecretsResult<DotenvageVars> {
         let mut vars = DotenvageVars {
             age_key_name: None,
             system_store_dir: None,
@@ -1380,9 +1399,10 @@ impl SecretManager {
                 if Self::is_encrypted(value) {
                     return Err(SecretsError::KeyLoadFailed(format!(
                         "found encrypted AGE key name variable \
-                         '{key}' in {file_path}: AGE key name \
+                         '{key}' in {}: AGE key name \
                          variables must be plaintext because they \
-                         are used to discover the encryption key."
+                         are used to discover the encryption key.",
+                        file_path.display()
                     )));
                 }
                 vars.age_key_name = Some(value.to_string());
@@ -1414,8 +1434,12 @@ impl SecretManager {
     }
 
     fn key_name_from_env_or_default() -> String {
-        std::env::var("AGE_KEY_NAME")
-            .ok()
+        Self::key_name_in(&EnvScope::default())
+    }
+
+    fn key_name_in(scope: &EnvScope) -> String {
+        scope
+            .var("AGE_KEY_NAME")
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| {
                 // Default to CARGO_PKG_NAME/dotenvage for project-specific keys
@@ -1448,7 +1472,11 @@ impl SecretManager {
     /// Without AGE_KEY_NAME (default for "ekg-backend" crate):
     /// - Returns: `~/.local/state/ekg-backend/dotenvage.key`
     pub fn key_path_from_env_or_default() -> PathBuf {
-        let key_name = Self::key_name_from_env_or_default();
+        Self::key_path_in(&EnvScope::default())
+    }
+
+    fn key_path_in(scope: &EnvScope) -> PathBuf {
+        let key_name = Self::key_name_in(scope);
 
         // Construct XDG-compliant path
         Self::xdg_base_dir_for(&key_name)

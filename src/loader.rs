@@ -19,6 +19,7 @@ use crate::error::{
     SecretsResult,
 };
 use crate::manager::SecretManager;
+use crate::scope::EnvScope;
 
 /// Supported CPU architectures for file naming.
 ///
@@ -602,24 +603,27 @@ impl EnvLoader {
         Ok((env_vars, loaded_order))
     }
 
+    /// The variables that name a layering dimension.
+    pub(crate) const DIMENSION_VARS: [&'static str; 13] = [
+        "DOTENVAGE_ENV",
+        "EKG_ENV",
+        "VERCEL_ENV",
+        "NODE_ENV",
+        "DOTENVAGE_OS",
+        "EKG_OS",
+        "DOTENVAGE_ARCH",
+        "EKG_ARCH",
+        "DOTENVAGE_USER",
+        "EKG_USER",
+        "DOTENVAGE_VARIANT",
+        "EKG_VARIANT",
+        "VARIANT",
+    ];
+
     /// Saves the current values of dimension environment variables.
     fn save_dimension_env_vars() -> HashMap<String, Option<String>> {
-        let keys = [
-            "DOTENVAGE_ENV",
-            "EKG_ENV",
-            "VERCEL_ENV",
-            "NODE_ENV",
-            "DOTENVAGE_OS",
-            "EKG_OS",
-            "DOTENVAGE_ARCH",
-            "EKG_ARCH",
-            "DOTENVAGE_USER",
-            "EKG_USER",
-            "DOTENVAGE_VARIANT",
-            "EKG_VARIANT",
-            "VARIANT",
-        ];
-        keys.iter()
+        Self::DIMENSION_VARS
+            .iter()
             .map(|&k| (k.to_string(), std::env::var(k).ok()))
             .collect()
     }
@@ -666,21 +670,26 @@ impl EnvLoader {
     /// - `.env.local.linux.amd64.alice.docker`
     /// - `.env.pr-<NUMBER>` (if applicable)
     pub fn resolve_env_paths(&self, dir: &Path) -> Vec<PathBuf> {
+        // Discover ENV configuration from .env file before resolving dimensions
+        // This allows NODE_ENV in .env to determine which files to load
+        Self::discover_env_from_env_file(dir);
+        Self::env_paths_in(dir, &EnvScope::default())
+    }
+
+    /// The files that apply to `dir` under the settings of `scope`, in load
+    /// order.
+    pub(crate) fn env_paths_in(dir: &Path, scope: &EnvScope) -> Vec<PathBuf> {
         let mut paths: Vec<PathBuf> = Vec::new();
 
         // Always start with base .env
         Self::add_exact_if_exist(dir, &mut paths, ".env");
 
-        // Discover ENV configuration from .env file before resolving dimensions
-        // This allows NODE_ENV in .env to determine which files to load
-        Self::discover_env_from_env_file(dir);
-
         // Resolve all dimensions
-        let env = Self::resolve_env();
-        let os = Self::resolve_os();
-        let arch = Self::resolve_arch();
-        let user = Self::resolve_user();
-        let variant = Self::resolve_variant();
+        let env = Self::resolve_env_in(scope);
+        let os = Self::resolve_os_in(scope);
+        let arch = Self::resolve_arch_in(scope);
+        let user = Self::resolve_user_in(scope);
+        let variant = Self::resolve_variant_in(scope);
 
         // Generate power set: all combinations of [env, os, arch, user, variant]
         // We use a bitmask approach: 5 bits for 5 optional values
@@ -785,20 +794,24 @@ impl EnvLoader {
         content: &'a str,
         path: &'a Path,
     ) -> impl Iterator<Item = SecretsResult<(String, String)>> + 'a {
-        content.lines().filter_map(move |line| {
+        Self::raw_env_file_values(content).map(move |(key, value)| {
+            Self::decode_env_file_value(value, path).map(|value| (key.to_owned(), value))
+        })
+    }
+
+    /// The name and undecoded value of each assignment.
+    pub(crate) fn raw_env_file_values(content: &str) -> impl Iterator<Item = (&str, &str)> {
+        content.lines().filter_map(|line| {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
                 return None;
             }
             let (key, value) = line.split_once('=')?;
-            Some(
-                Self::decode_env_file_value(value.trim(), path)
-                    .map(|value| (key.trim().to_owned(), value)),
-            )
+            Some((key.trim(), value.trim()))
         })
     }
 
-    fn decode_env_file_value(value: &str, path: &Path) -> SecretsResult<String> {
+    pub(crate) fn decode_env_file_value(value: &str, path: &Path) -> SecretsResult<String> {
         let invalid = || SecretsError::EnvFileParseFailed {
             path: path.display().to_string(),
             reason: "invalid quoted dotenv value".to_owned(),
@@ -1398,14 +1411,19 @@ impl EnvLoader {
     /// A vector of `(key, value)` pairs for dimension configs found in the
     /// loaded variables that are not already set in the process environment.
     fn discover_dimensions_from_vars(vars: &HashMap<String, String>) -> Vec<(String, String)> {
+        Self::discover_dimensions_in(vars, &EnvScope::default())
+    }
+
+    /// The dimension settings in `vars` that `scope` does not hold yet.
+    pub(crate) fn discover_dimensions_in(
+        vars: &HashMap<String, String>,
+        scope: &EnvScope,
+    ) -> Vec<(String, String)> {
         let mut discovered = Vec::new();
 
         // ENV dimension - check multiple variable names in priority order
         let env_keys = ["DOTENVAGE_ENV", "EKG_ENV", "VERCEL_ENV", "NODE_ENV"];
-        if !env_keys
-            .iter()
-            .any(|k| std::env::var(k).ok().filter(|s| !s.is_empty()).is_some())
-        {
+        if !env_keys.iter().any(|k| scope.filled(k).is_some()) {
             for key in &env_keys {
                 if let Some(value) = vars.get(*key)
                     && !value.is_empty()
@@ -1419,10 +1437,7 @@ impl EnvLoader {
 
         // OS dimension
         let os_keys = ["DOTENVAGE_OS", "EKG_OS"];
-        if !os_keys
-            .iter()
-            .any(|k| std::env::var(k).ok().filter(|s| !s.is_empty()).is_some())
-        {
+        if !os_keys.iter().any(|k| scope.filled(k).is_some()) {
             for key in &os_keys {
                 if let Some(value) = vars.get(*key)
                     && !value.is_empty()
@@ -1436,10 +1451,7 @@ impl EnvLoader {
 
         // ARCH dimension
         let arch_keys = ["DOTENVAGE_ARCH", "EKG_ARCH"];
-        if !arch_keys
-            .iter()
-            .any(|k| std::env::var(k).ok().filter(|s| !s.is_empty()).is_some())
-        {
+        if !arch_keys.iter().any(|k| scope.filled(k).is_some()) {
             for key in &arch_keys {
                 if let Some(value) = vars.get(*key)
                     && !value.is_empty()
@@ -1453,10 +1465,7 @@ impl EnvLoader {
 
         // USER dimension
         let user_keys = ["DOTENVAGE_USER", "EKG_USER"];
-        if !user_keys
-            .iter()
-            .any(|k| std::env::var(k).ok().filter(|s| !s.is_empty()).is_some())
-        {
+        if !user_keys.iter().any(|k| scope.filled(k).is_some()) {
             for key in &user_keys {
                 if let Some(value) = vars.get(*key)
                     && !value.is_empty()
@@ -1470,10 +1479,7 @@ impl EnvLoader {
 
         // VARIANT dimension
         let variant_keys = ["DOTENVAGE_VARIANT", "EKG_VARIANT", "VARIANT"];
-        if !variant_keys
-            .iter()
-            .any(|k| std::env::var(k).ok().filter(|s| !s.is_empty()).is_some())
-        {
+        if !variant_keys.iter().any(|k| scope.filled(k).is_some()) {
             for key in &variant_keys {
                 if let Some(value) = vars.get(*key)
                     && !value.is_empty()
@@ -1518,12 +1524,15 @@ impl EnvLoader {
     /// println!("Environment: {}", env);
     /// ```
     pub fn resolve_env() -> String {
-        std::env::var("DOTENVAGE_ENV")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| std::env::var("EKG_ENV").ok().filter(|s| !s.is_empty()))
-            .or_else(|| std::env::var("VERCEL_ENV").ok().filter(|s| !s.is_empty()))
-            .or_else(|| std::env::var("NODE_ENV").ok().filter(|s| !s.is_empty()))
+        Self::resolve_env_in(&EnvScope::default())
+    }
+
+    fn resolve_env_in(scope: &EnvScope) -> String {
+        scope
+            .filled("DOTENVAGE_ENV")
+            .or_else(|| scope.filled("EKG_ENV"))
+            .or_else(|| scope.filled("VERCEL_ENV"))
+            .or_else(|| scope.filled("NODE_ENV"))
             .map(|e| e.to_lowercase())
             .unwrap_or_else(|| "local".to_string())
     }
@@ -1574,31 +1583,28 @@ impl EnvLoader {
     /// }
     /// ```
     pub fn resolve_arch() -> Option<String> {
-        let arch = std::env::var("DOTENVAGE_ARCH")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| std::env::var("EKG_ARCH").ok().filter(|s| !s.is_empty()))
-            .or_else(|| {
-                std::env::var("CARGO_CFG_TARGET_ARCH")
-                    .ok()
-                    .filter(|s| !s.is_empty())
-            })
+        Self::resolve_arch_in(&EnvScope::default())
+    }
+
+    fn resolve_arch_in(scope: &EnvScope) -> Option<String> {
+        let arch = scope
+            .filled("DOTENVAGE_ARCH")
+            .or_else(|| scope.filled("EKG_ARCH"))
+            .or_else(|| scope.filled("CARGO_CFG_TARGET_ARCH"))
             .or_else(|| {
                 // Parse TARGET triple (e.g., "x86_64-unknown-linux-gnu" → "x86_64")
-                std::env::var("TARGET")
-                    .ok()
-                    .filter(|s| !s.is_empty())
+                scope
+                    .filled("TARGET")
                     .and_then(|t| t.split('-').next().map(String::from))
             })
-            .or_else(|| std::env::var("TARGETARCH").ok().filter(|s| !s.is_empty()))
+            .or_else(|| scope.filled("TARGETARCH"))
             .or_else(|| {
                 // Parse TARGETPLATFORM (e.g., "linux/arm64" → "arm64")
-                std::env::var("TARGETPLATFORM")
-                    .ok()
-                    .filter(|s| !s.is_empty())
+                scope
+                    .filled("TARGETPLATFORM")
                     .and_then(|p| p.split('/').nth(1).map(String::from))
             })
-            .or_else(|| std::env::var("RUNNER_ARCH").ok().filter(|s| !s.is_empty()))?;
+            .or_else(|| scope.filled("RUNNER_ARCH"))?;
 
         // Try to normalize to a canonical architecture name
         // If not recognized, pass through as lowercase for custom values
@@ -1645,23 +1651,21 @@ impl EnvLoader {
     /// }
     /// ```
     pub fn resolve_os() -> Option<String> {
-        let os = std::env::var("DOTENVAGE_OS")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| std::env::var("EKG_OS").ok().filter(|s| !s.is_empty()))
-            .or_else(|| {
-                std::env::var("CARGO_CFG_TARGET_OS")
-                    .ok()
-                    .filter(|s| !s.is_empty())
-            })
+        Self::resolve_os_in(&EnvScope::default())
+    }
+
+    fn resolve_os_in(scope: &EnvScope) -> Option<String> {
+        let os = scope
+            .filled("DOTENVAGE_OS")
+            .or_else(|| scope.filled("EKG_OS"))
+            .or_else(|| scope.filled("CARGO_CFG_TARGET_OS"))
             .or_else(|| {
                 // Parse TARGET triple (e.g., "x86_64-unknown-linux-gnu" → "linux")
-                std::env::var("TARGET")
-                    .ok()
-                    .filter(|s| !s.is_empty())
+                scope
+                    .filled("TARGET")
                     .and_then(|t| t.split('-').nth(2).map(String::from))
             })
-            .or_else(|| std::env::var("RUNNER_OS").ok().filter(|s| !s.is_empty()))
+            .or_else(|| scope.filled("RUNNER_OS"))
             .or_else(|| Some(std::env::consts::OS.to_string()))?;
 
         // Try to normalize to a canonical OS name
@@ -1698,23 +1702,18 @@ impl EnvLoader {
     /// }
     /// ```
     pub fn resolve_user() -> Option<String> {
-        std::env::var("DOTENVAGE_USER")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| std::env::var("EKG_USER").ok().filter(|s| !s.is_empty()))
-            .or_else(|| std::env::var("GITHUB_ACTOR").ok().filter(|s| !s.is_empty()))
-            .or_else(|| {
-                std::env::var("GITHUB_TRIGGERING_ACTOR")
-                    .ok()
-                    .filter(|s| !s.is_empty())
-            })
-            .or_else(|| {
-                std::env::var("GITHUB_REPOSITORY_OWNER")
-                    .ok()
-                    .filter(|s| !s.is_empty())
-            })
-            .or_else(|| std::env::var("USER").ok().filter(|s| !s.is_empty()))
-            .or_else(|| std::env::var("USERNAME").ok().filter(|s| !s.is_empty()))
+        Self::resolve_user_in(&EnvScope::default())
+    }
+
+    fn resolve_user_in(scope: &EnvScope) -> Option<String> {
+        scope
+            .filled("DOTENVAGE_USER")
+            .or_else(|| scope.filled("EKG_USER"))
+            .or_else(|| scope.filled("GITHUB_ACTOR"))
+            .or_else(|| scope.filled("GITHUB_TRIGGERING_ACTOR"))
+            .or_else(|| scope.filled("GITHUB_REPOSITORY_OWNER"))
+            .or_else(|| scope.filled("USER"))
+            .or_else(|| scope.filled("USERNAME"))
             .map(|u| u.to_lowercase())
     }
 
@@ -1749,11 +1748,14 @@ impl EnvLoader {
     /// }
     /// ```
     pub fn resolve_variant() -> Option<String> {
-        std::env::var("DOTENVAGE_VARIANT")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| std::env::var("EKG_VARIANT").ok().filter(|s| !s.is_empty()))
-            .or_else(|| std::env::var("VARIANT").ok().filter(|s| !s.is_empty()))
+        Self::resolve_variant_in(&EnvScope::default())
+    }
+
+    fn resolve_variant_in(scope: &EnvScope) -> Option<String> {
+        scope
+            .filled("DOTENVAGE_VARIANT")
+            .or_else(|| scope.filled("EKG_VARIANT"))
+            .or_else(|| scope.filled("VARIANT"))
             .map(|v| v.to_lowercase())
     }
 

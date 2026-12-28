@@ -5,17 +5,23 @@
 #![doc = include_str!("../README.md")]
 
 pub mod error;
+pub mod folder;
 pub mod key;
 pub mod key_source;
 pub mod loader;
 pub mod manager;
 pub mod patterns;
 pub mod rekey;
+mod scope;
 
 pub use crate::error::{
     DecryptFailure,
     SecretsError,
     SecretsResult,
+};
+pub use crate::folder::{
+    EnvFolder,
+    FolderVariable,
 };
 pub use crate::key::{
     AgeKey,
