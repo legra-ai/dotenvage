@@ -55,7 +55,7 @@ class GraphArchPublicationTests(unittest.TestCase):
         )
         self.assertIn(f"if: {main_push}", build)
         self.assertIn(
-            "grapharch build --offline --strict . --output output/grapharch\n", build
+            "grapharch build --strict . --output output/grapharch\n", build
         )
         self.assertIn("path: output/grapharch/site/", build)
         self.assertIn(f"if: {main_push}", deployment)
