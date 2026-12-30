@@ -1,5 +1,5 @@
 @prefix artgov: <https://ekgf.org/ontology/artifact-governance#> .
 
-# Family "Tools", described in https://github.com/legra-ai/.github/blob/main/.grapharch/families.ttl
+# Family "Setup and secrets", described in https://github.com/legra-ai/.github/blob/main/.grapharch/families.ttl
 <https://github.com/legra-ai/dotenvage> a artgov:Repository ;
-    artgov:inFamily <urn:uuid:65a6ec24-02ed-4676-a8fd-1054bf731296> .
+    artgov:inFamily <urn:uuid:38dd2c70-6266-4057-ac5c-f2589804ee65> .
